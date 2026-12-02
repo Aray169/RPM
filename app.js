@@ -59,7 +59,7 @@ const g = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const st = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x) => a[x], o)[l] = v; };
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const APP_INFO = { versi: '3.4.0', pengembang: 'Ariesta Vandera', kontak: '' }; /* isi kontak (misalnya nomor WhatsApp atau tautan formulir) agar tampil di halaman Tentang */
+const APP_INFO = { versi: '3.4.1', pengembang: 'Ariesta Vandera', kontak: '' }; /* isi kontak (misalnya nomor WhatsApp atau tautan formulir) agar tampil di halaman Tentang */
 let D, cur = 0, curId = null, curStatus = 'draft', curCreated = 0, dirty = false, syncT = null, USER = null, DAFTAR = [], listFilter = 'semua', PR = {}, curPersisted = false, baseSnap = null, fotoBaru;
 /* ---------- katalog model dan sintaks ---------- */
 const PENDUKUNG = ['Berpusat pada murid', 'Kontekstual', 'Berdiferensiasi', 'Pengajaran sesuai tingkat capaian (TaRL)', 'Saintifik', 'Kolaboratif', 'Pembelajaran sosial emosional'];
@@ -763,7 +763,7 @@ async function unduh(btn) {
     const LN = { style: BorderStyle.SINGLE, size: 4, color: '7F8FA6' };
     const T = (rows, cw) => new Table({ width: W(100), columnWidths: cw || [9026], layout: TableLayoutType.FIXED, margins: { top: 70, bottom: 70, left: 130, right: 130 },
       borders: { top: LN, bottom: LN, left: LN, right: LN, insideHorizontal: LN, insideVertical: LN }, rows });
-    const H = (t, before) => new Paragraph({ children: [R(t, { bold: true, size: 28 })], spacing: { before: before || 400, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: '1F3A5F', space: 3 } } });
+    const H = (t, before) => new Paragraph({ children: [R(t, { bold: true, size: 28 })], spacing: { before: before || 400, after: 200 }, keepNext: true, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: '1F3A5F', space: 3 } } });
     const ls = a => a.length ? a : '● -';
     const ne = a => a.filter(x => String(x).trim());
     const nm = x => x.tipe === 'Lainnya' ? (x.manual || 'Lainnya') : x.tipe;
@@ -834,34 +834,73 @@ async function unduh(btn) {
         new Paragraph({ children: [R('')], spacing: { after: 300 } }));
     });
 
-    // 5. Asesmen (UbD tahap 2: bukti)
-    const as = (title, items) => [...full(title, ''), ...(items.length ? items : [b1('-')]).map(p => new TableRow({ children: [new TableCell({ width: W(100), children: [p] })] }))];
-    const lain = pref => B.lain.filter(x => x.waktu.startsWith(pref) && (x.detail.trim() || x.manual.trim())).map(x => new Paragraph({ children: [R('   ● ' + (x.jenis === 'Lainnya' ? x.manual || 'Lainnya' : x.jenis) + ': ', { bold: true }), ...runs(x.detail), new TextRun({ text: '', break: 1 }), R('      TP terkait: ' + (x.tp.join(', ') || '-') + (um() ? '.' : '. Cara murid menunjukkan hasil: ' + gab(x.cara, lainL(x.caraL)) + '.'))], indent: { left: 450, hanging: 300 }, spacing: { before: 80, after: 80 } }));
-    const sl = B.sel.filter(s => s.k).map(s => new Paragraph({ children: [R('   ● ' + s.k + ': ', { bold: true }), ...runs(s.ind || '-'), R(' (Cara menilai: ' + s.nilai + ')')], indent: { left: 450, hanging: 300 }, spacing: { before: 80, after: 80 } }));
-    content.push(H('5. ASESMEN PEMBELAJARAN'), ...(um() ? [] : [new Paragraph({ children: [R('Asesmen Pendukung', { bold: true })], spacing: { after: 120 } })]),
-      T([...as('A. Asesmen Awal Pembelajaran', lain('Awal')), ...as('B. Asesmen Formatif', lain('Selama')), ...as('C. Asesmen Sumatif', lain('Akhir')), ...(um() ? [] : as('D. Penilaian Sosial Emosional (CASEL)', sl))]));
-    if (!um() && (tg.nama.trim() || tg.desk.trim())) content.push(new Paragraph({ children: [R('Asesmen Utama (Tugas Kinerja)', { bold: true })], spacing: { before: 300, after: 120 } }),
-      new Paragraph({ children: [R(tg.nama || '-', { bold: true }), new TextRun({ text: '', break: 1 }), ...runs(tg.desk || '-'), new TextRun({ text: '', break: 1 }), R('TP yang diukur: ' + (tugasTP().join(', ') || '-') + '.')], spacing: { after: 160 } }));
+    // 5. Asesmen (UbD tahap 2: bukti): asesmen utama, asesmen pendukung, lalu penilaian sosial emosional
+    const SZ = 20; /* isi tabel 10 pt agar kolom tidak berdesakan */
+    const cp = (t, o = {}, kn) => new Paragraph({ children: runs(t, { size: SZ, ...o }), spacing: { after: 30 }, keepNext: !!kn }); /* kn: baris ikut halaman berikutnya agar tabel kecil tidak terbelah */
+    const cell = (kids, w, o = {}) => new TableCell({ width: W(w), columnSpan: o.span, shading: o.sh ? { fill: o.sh === true ? SH : o.sh } : undefined, children: Array.isArray(kids) ? kids : [cp(kids, o.b ? { bold: true } : {}, o.kn)] });
+    const baris = kids => new TableRow({ cantSplit: true, children: kids });
+    const hdr = (labels, ws) => new TableRow({ tableHeader: true, cantSplit: true, children: labels.map((l, i) => cell(l, ws[i], { sh: true, b: true })) });
+    const TK = (rows, cw) => new Table({ width: W(100), columnWidths: cw, layout: TableLayoutType.FIXED, margins: { top: 50, bottom: 50, left: 90, right: 90 }, borders: { top: LN, bottom: LN, left: LN, right: LN, insideHorizontal: LN, insideVertical: LN }, rows });
+    const sub = t => new Paragraph({ children: [R(t, { bold: true, size: 26 })], spacing: { before: 280, after: 120 }, keepNext: true });
+    const sub2 = t => new Paragraph({ children: [R(t, { bold: true, size: 22 })], spacing: { before: 200, after: 100 }, keepNext: true });
+    const pecahW = (ws, tot = 9026) => { const r = ws.map(x => Math.floor(tot * x / 100)); r[r.length - 1] += tot - r.reduce((a, c) => a + c, 0); return r; };
     const rb = um() ? [] : tg.rubrik.filter(r => r.k.trim());
-    if (rb.length) {
-      const cell = (t, b, w) => new TableCell({ width: W(w), shading: b ? { fill: SH } : undefined, children: [std(t, b)] });
-      content.push(new Paragraph({ children: [R('Rubrik Penilaian Tugas Kinerja', { bold: true })], spacing: { before: 200, after: 120 } }),
-        T([new TableRow({ children: [cell('TP', true, 9), cell('Kriteria', true, 20, 1), ...LV.map(l => cell(l, true, 17.75))] }), ...rb.map(r => new TableRow({ children: [cell(r.tp || '-', true, 9), cell(r.k, true, 20), ...r.l.map(x => cell(x, false, 17.75))] }))], [800, 1800, 1606, 1606, 1606, 1606]));
+    const adaTugas = !um() && (tg.nama.trim() || tg.desk.trim() || rb.length > 0);
+    let huruf = 0; const lt = () => String.fromCharCode(65 + huruf++) + '. ';
+    content.push(H('5. ASESMEN PEMBELAJARAN'));
+
+    if (adaTugas) {
+      content.push(sub(lt() + 'Asesmen Utama (Tugas Kinerja)'),
+        TK([baris([cell('Nama tugas', 22, { sh: true, b: true, kn: true }), cell(tg.nama || '-', 78, { b: true, kn: true })]),
+          baris([cell('Deskripsi', 22, { sh: true, b: true, kn: true }), cell([cp(tg.desk || '-', {}, true)], 78)]),
+          baris([cell('TP yang diukur', 22, { sh: true, b: true }), cell(tugasTP().join(', ') || '-', 78)])], pecahW([22, 78])));
+      if (rb.length) {
+        const wr = [7, 19, 18.5, 18.5, 18.5, 18.5];
+        content.push(sub2('Rubrik penilaian'),
+          TK([hdr(['TP', 'Kriteria', ...LV], wr), ...rb.map(r => baris([cell(r.tp || '-', wr[0], { b: true }), cell(r.k, wr[1], { b: true }), ...r.l.map((x, j) => cell(x, wr[j + 2]))]))], pecahW(wr)));
+      }
     }
 
-    // 6. Peta keterpaduan
-    const pc = (t, b, w) => new TableCell({ width: W(w), shading: b ? { fill: SH } : undefined, children: [std(t, b)] });
-    if (!um()) content.push(H('6. PETA KETERPADUAN UbD, DUP, DAN CASEL'), T([new TableRow({ children: [pc('Pertemuan', true, 17), pc('TP', true, 13), pc('DUP', true, 40), pc('CASEL', true, 30)] }),
-      ...D.ped.map(p => new TableRow({ children: [pc('' + p.ke, false, 17), pc(p.tp.join(', ') || '-', false, 13), pc([gab(p.ket, lainL(p.ketL)), gab(p.rep, lainL(p.repL)), gab(p.aks, lainL(p.aksL))].filter(x => x !== '-').join('; ') || '-', false, 40), pc(p.casel.filter(c => c.k).map(c => c.k).join(', ') || '-', false, 30)] }))], [1550, 1200, 3550, 2726]));
+    const pend = pref => B.lain.filter(x => x.waktu.startsWith(pref) && (x.detail.trim() || x.manual.trim()));
+    const wp = um() ? [20, 58, 22] : [16, 40, 12, 32];
+    const jenisNama = x => (x.jenis === 'Lainnya' ? x.manual || 'Lainnya' : x.jenis);
+    const barisPend = [['Asesmen Awal Pembelajaran', 'Awal'], ['Asesmen Formatif', 'Selama'], ['Asesmen Sumatif', 'Akhir']].flatMap(([judul, pref]) => {
+      const it = pend(pref);
+      return [baris([cell(judul, 100, { span: wp.length, sh: 'EAF0F7', b: true, kn: true })]),
+        ...(it.length ? it.map(x => baris([cell(jenisNama(x), wp[0], { b: true }), cell([cp(x.detail || '-')], wp[1]), cell(x.tp.join(', ') || '-', wp[2]), ...(um() ? [] : [cell(gab(x.cara, lainL(x.caraL)), wp[3])])]))
+          : [baris([cell('Tidak ada.', 100, { span: wp.length })])])];
+    });
+    if (!um()) content.push(sub(lt() + 'Asesmen Pendukung'));
+    content.push(TK([hdr(um() ? ['Bentuk', 'Deskripsi', 'TP'] : ['Bentuk', 'Deskripsi', 'TP', 'Cara murid menunjukkan hasil'], wp), ...barisPend], pecahW(wp)));
+
+    if (!um()) {
+      const ws = [28, 52, 20], ss = B.sel.filter(x => x.k);
+      content.push(sub(lt() + 'Penilaian Sosial Emosional (CASEL)'),
+        TK([hdr(['Kompetensi', 'Indikator', 'Cara menilai'], ws), ...(ss.length ? ss.map(x => baris([cell(x.k, ws[0], { b: true }), cell([cp(x.ind || '-')], ws[1]), cell(x.nilai || '-', ws[2])])) : [baris([cell('Tidak ada.', 100, { span: 3 })])])], pecahW(ws)));
+    }
+
+    // 6. Peta keterpaduan: tiap pertemuan, TP (UbD), DUP per kategori, dan kompetensi CASEL
+    if (!um()) {
+      const wk = [13, 13, 44, 30];
+      content.push(H('6. PETA KETERPADUAN UbD, DUP, DAN CASEL'),
+        TK([hdr(['Pertemuan', 'TP (UbD)', 'DUP', 'CASEL'], wk), ...D.ped.map(p => {
+          const dup = [['Keterlibatan', gab(p.ket, lainL(p.ketL))], ['Representasi', gab(p.rep, lainL(p.repL))], ['Aksi dan ekspresi', gab(p.aks, lainL(p.aksL))]].filter(([, t]) => t !== '-')
+            .map(([l, t]) => new Paragraph({ children: [R(l + ': ', { bold: true, size: SZ }), ...runs(t, { size: SZ })], spacing: { after: 60 } }));
+          const cas = p.casel.filter(c => c.k).map(c => cp('• ' + c.k));
+          return baris([cell('' + p.ke, wk[0]), cell(p.tp.join(', ') || '-', wk[1]), cell(dup.length ? dup : '-', wk[2]), cell(cas.length ? cas : '-', wk[3])]);
+        })], pecahW(wk)));
+    }
 
     // Pengesahan
     const jabK = 'Kepala ' + v(I.sekolah), jabG = 'Guru Mata Pelajaran ' + v(I.mapel);
     const cc = (...ps) => new TableCell({ children: ps });
-    content.push(new Paragraph({ text: '', spacing: { before: 400 } }), new Table({ width: W(100), columnWidths: [4513, 4513], borders: TableBorders.NONE, rows: [
-      new TableRow({ children: [cc(), cc(ctr(v(Z.kota, 'Semarang') + ', ' + tgl(Z.tgl)))] }),
-      new TableRow({ children: [cc(ctr('Mengetahui,'), ctr(jabK)), cc(ctr(jabG))] }),
-      new TableRow({ children: [cc(new Paragraph({ text: '', spacing: { before: 1000 } })), cc(new Paragraph({ text: '', spacing: { before: 1000 } }))] }),
-      new TableRow({ children: [cc(ctr(v(Z.kepsek), { bold: true, u: true }), ctr('NIP. ' + v(nip(Z.nipk)))), cc(ctr(v(Z.guru), { bold: true, u: true }), ctr('NIP. ' + v(nip(Z.nipg))))] })] }));
+    const ck = (t, o) => new Paragraph({ alignment: AlignmentType.CENTER, children: [R(t, o)], keepNext: true }); /* ikut baris berikutnya: blok tanda tangan tidak terbelah */
+    const kosongK = () => new Paragraph({ text: '', spacing: { before: 1000 }, keepNext: true });
+    content.push(new Paragraph({ text: '', spacing: { before: 400 }, keepNext: true }), new Table({ width: W(100), columnWidths: [4513, 4513], borders: TableBorders.NONE, rows: [
+      new TableRow({ cantSplit: true, children: [cc(new Paragraph({ text: '', keepNext: true })), cc(ck(v(Z.kota, 'Semarang') + ', ' + tgl(Z.tgl)))] }),
+      new TableRow({ cantSplit: true, children: [cc(ck('Mengetahui,'), ck(jabK)), cc(ck(jabG))] }),
+      new TableRow({ cantSplit: true, children: [cc(kosongK()), cc(kosongK())] }),
+      new TableRow({ cantSplit: true, children: [cc(ctr(v(Z.kepsek), { bold: true, u: true }), ctr('NIP. ' + v(nip(Z.nipk)))), cc(ctr(v(Z.guru), { bold: true, u: true }), ctr('NIP. ' + v(nip(Z.nipg))))] })] }));
 
     const doc = new Document({ numbering: { config: [{ reference: 'num', levels: [{ level: 0, format: 'decimal', text: '%1.', alignment: AlignmentType.START, style: { run: { size: 24, font: FN }, paragraph: { indent: { left: 450, hanging: 450 } } } }] }] }, sections: [{ children: content }] });
     const blob = await gabung(await Packer.toBlob(doc));
